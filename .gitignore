@@ -4,6 +4,9 @@
 .DS_Store
 Thumbs.db
 
+### AI
+.ai
+
 # Local environment
 /.env
 /.env.local
@@ -11,7 +14,6 @@ Thumbs.db
 
 # Composer dependencies and local binaries
 /vendor/
-/lib/
 /*.phar
 
 # Tool caches and logs
