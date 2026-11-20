@@ -1,98 +1,121 @@
 volumes:
-  app_code:
-    name: "wc_calcurates_volume"
+  mysql_data:
+  wordpress_data:
+
+x-wordpress-env: &wordpress-env
+  WORDPRESS_DB_HOST: mysql:3306
+  WORDPRESS_DB_NAME: ${MYSQL_DATABASE:-wc_calcurates_db}
+  WORDPRESS_DB_USER: ${MYSQL_USER:-wc_calcurates_db_user}
+  WORDPRESS_DB_PASSWORD: ${MYSQL_PASSWORD:-password}
+  WORDPRESS_DEBUG: "1"
+  WP_URL: ${WP_URL:-http://localhost}
+  WORDPRESS_CONFIG_EXTRA: |
+    define('WP_HOME', getenv('WP_URL') ?: 'http://localhost');
+    define('WP_SITEURL', getenv('WP_URL') ?: 'http://localhost');
+    define('WP_DEBUG_LOG', true);
+    define('WP_DEBUG_DISPLAY', false);
+    define('WP_ENVIRONMENT_TYPE', 'local');
+    define('FS_METHOD', 'direct');
+    define('DISALLOW_FILE_EDIT', true);
+    define('AUTOMATIC_UPDATER_DISABLED', true);
+    define('WP_AUTO_UPDATE_CORE', false);
+
+# One PHP environment for php-fpm, WP-CLI, Composer and the project tools.
+x-php: &php
+  build:
+    context: ./.docker/php
+    dockerfile: Dockerfile
+    args:
+      LOCAL_UID: ${LOCAL_UID:-1000}
+      LOCAL_GID: ${LOCAL_GID:-1000}
+  image: module-woocommerce-php
+  working_dir: /var/www/html/wp-content/plugins/calcurates-for-woocommerce
+  volumes:
+    - 'wordpress_data:/var/www/html'
+    - '.:/var/www/html/wp-content/plugins/calcurates-for-woocommerce'
+    - './.docker/php/zz-dev.ini:/usr/local/etc/php/conf.d/zz-dev.ini:ro'
+    - './.docker/php/zz-xdebug.ini:/usr/local/etc/php/conf.d/zz-xdebug.ini:ro'
+  environment:
+    <<: *wordpress-env
+    XDEBUG_MODE: ${XDEBUG_MODE:-off}
+    XDEBUG_CONFIG: client_port=${XDEBUG_PORT:-9003}
+  extra_hosts:
+    - 'host.docker.internal:host-gateway'
 
 services:
-  php:
-    container_name: woocommerce-php
-    build:
-      context: .docker/php
-      dockerfile: Dockerfile
+  mysql:
+    image: mysql:8.4
+    command: [--skip-mysqlx]
+    container_name: woocommerce-mysql
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     environment:
-      - MYSQL_DATABASE=${MYSQL_DATABASE}
-      - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-      - WEBSERVER_PORT=${WEBSERVER_PORT}
-    depends_on:
-      - mysql
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-wc_calcurates_db}
+      MYSQL_USER: ${MYSQL_USER:-wc_calcurates_db_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-password}
     volumes:
-      - app_code:/var/www/wordpress
-      - ./.docker/php/php.ini:/usr/local/etc/php/php.ini
-      - ./.docker/php/php-fpm.conf:/usr/local/etc/php-fpm.conf
-      - ./assets:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/assets
-      - ./includes:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/includes
-      - ./lib:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/lib
-      - ./src:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/src
-      - ./.editorconfig:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/.editorconfig
-      - ./.env.example:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/.env.example
-      - ./.gitattributes:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/.gitattributes
-      - ./.gitignore:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/.gitignore
-      - ./.gitlab-ci.yml:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/.gitlab-ci.yml
-      - ./.php-cs-fixer.dist.php:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/.php-cs-fixer.dist.php
-      - ./composer.json:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/composer.json
-      - ./composer.lock:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/composer.lock
-      - ./docker-compose.yml:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/docker-compose.yml
-      - ./index.php:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/index.php
-      - ./LICENSE:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/LICENSE
-      - ./phpstan.neon.dist:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/phpstan.neon.dist
-      - ./README.md:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/README.md
-      - ./readme.txt:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/readme.txt
-      - ./swagger.yaml:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/swagger.yaml
-      - ./uninstall.php:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/uninstall.php
-      - ./wc-calcurates.php:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/wc-calcurates.php
-    expose:
-      - "${XDEBUG_PORT:-9011}" # xdebug
+      - 'mysql_data:/var/lib/mysql'
+      - './.docker/mysql/server.cnf:/etc/mysql/conf.d/server.cnf:ro'
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 5s
+      timeout: 3s
+      retries: 30
     networks:
       - default
-      - calcurates-dev
 
-  mysql:
-    container_name: woocommerce-mysql
-    build:
-      context: .docker/mysql
-      dockerfile: Dockerfile
-    # MySQL container is run as root, so we need to change the user to 999:999, It is the mysql account inside mysql:8.4
-    # Also it could be replaced with user and owner of directory .docker/mysql/data
-    # You can find it by command: stat -c '%u:%g' .docker/mysql/data
-    user: "${MYSQL_UID:-999}:${MYSQL_GID:-999}"
-    command: [--innodb-use-native-aio=0, --skip-mysqlx]
+  # One-shot bootstrap. Uses the same image as php-fpm and exits before the
+  # web container starts.
+  init:
+    <<: *php
+    user: root
+    restart: 'no'
     environment:
-      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
-      - MYSQL_DATABASE=${MYSQL_DATABASE}
-      - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-    volumes:
-      - ./.docker/mysql/data:/var/lib/mysql
-      - ./.docker/mysql/server.cnf:/etc/mysql/my.cnf
-    ports:
-      - ${MYSQL_PORT}:3306
-    security_opt:
-      - seccomp:unconfined
+      <<: *wordpress-env
+      WP_ADMIN_USER: ${WP_ADMIN_USER:-admin}
+      WP_ADMIN_PASSWORD: ${WP_ADMIN_PASSWORD:-admin}
+      WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL:-admin@example.com}
+      XDEBUG_MODE: 'off'
+    entrypoint: ['/bin/sh', '/var/www/html/wp-content/plugins/calcurates-for-woocommerce/.docker/php/init.sh']
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  php:
+    <<: *php
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    container_name: woocommerce-php
+    restart: unless-stopped
+    entrypoint: ['/bin/sh', '/var/www/html/wp-content/plugins/calcurates-for-woocommerce/.docker/php/php-fpm.sh']
+    depends_on:
+      init:
+        condition: service_completed_successfully
     networks:
       - default
       - calcurates-dev
 
   angie:
+    image: docker.angie.software/angie:latest
     container_name: woocommerce-angie
-    build:
-      context: .docker/angie
-      dockerfile: Dockerfile
+    restart: unless-stopped
     volumes:
-      - ./.docker/angie/default.conf:/etc/angie/http.d/default.conf
-      - app_code:/var/www/wordpress
-      - ./assets:/var/www/wordpress/wp-content/plugins/calcurates-for-woocommerce/assets
-    depends_on:
-      - php
+      - 'wordpress_data:/var/www/html:ro'
+      - '.:/var/www/html/wp-content/plugins/calcurates-for-woocommerce:ro'
+      - './.docker/angie/default.conf:/etc/angie/http.d/default.conf:ro'
     ports:
-      - ${WEBSERVER_PORT}:80
+      - "127.0.0.1:${WEBSERVER_PORT:-80}:80"
+    depends_on:
+      php:
+        condition: service_started
     networks:
       - default
+      - calcurates-dev
 
-# Networks are used to connect containers from different docker-compose files.
-# If you want to connect containers from different docker-compose files,
-# you need to add the network to the services that you want to connect to.
-# For example, in this, we need to connect with Calcurates API.
-# To find the network name, you can use the following command: docker network ls
+# Shared external network for local Calcurates projects.
+# The backend joins it via its docker-compose.dev.yml.
+# On a fresh machine create it first: docker network create calcurates-dev
 networks:
   calcurates-dev:
     external: true

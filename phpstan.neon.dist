@@ -1,5 +1,5 @@
 includes:
-    - lib/szepeviktor/phpstan-wordpress/extension.neon
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon
 
 parameters:
     bootstrapFiles:

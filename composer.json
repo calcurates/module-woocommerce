@@ -18,7 +18,6 @@
     "type": "wordpress-plugin",
     "version": "1.6.21",
     "config": {
-        "vendor-dir": "lib",
         "optimize-autoloader": true,
         "platform": {
             "php": "7.4.33"

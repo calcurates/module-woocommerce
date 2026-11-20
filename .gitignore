@@ -1,45 +1,23 @@
-# Blacklist files/folders in same directory as the .gitignore file
-/*
+# IDE / OS
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
 
-# Ignore all files named .DS_Store or ending with .log
-**/.DS_Store
-**.log
+# Local environment
+/.env
+/.env.local
+/.env.*.local
 
+# Composer dependencies and local binaries
+/vendor/
+/lib/
+/*.phar
 
-# Whitelist some files
-!.gitignore
-!.gitattributes
-!.editorconfig
+# Tool caches and logs
+/.php-cs-fixer.cache
+/.phpunit.result.cache
+*.log
 
-!.gitlab-ci.yml
-
-!readme.txt
-!README.md
-!LICENSE
-!.env.example
-
-!docker-compose.yml
-
-!index.php
-!uninstall.php
-!wc-calcurates.php
-!src
-!assets
-!includes
-
-!composer.json
-!composer.lock
-
-!.php-cs-fixer.dist.php
-!phpstan.neon.dist
-!swagger.yaml
-
-!.docker/mysql/Dockerfile
-!.docker/mysql/server.cnf
-!.docker/mysql/data/.gitkeep
-!.docker/angie/default.conf
-!.docker/angie/Dockerfile
-!.docker/php/Dockerfile
-!.docker/php/php.ini
-!.docker/php/php-fpm.conf
-!.docker/php/entrypoint.sh
+# Build artifacts
+/calcurates-for-woocommerce/
