@@ -10,10 +10,6 @@ if [ -z "${WP_URL:-}" ]; then
     exit 1
 fi
 
-# WP-CLI's own dependencies emit PHP 8.5 deprecations. The web container keeps
-# WP_DEBUG on; the bootstrap does not need it.
-export WORDPRESS_DEBUG=0
-
 cd "$WP_DIR"
 
 echo "Installing Composer dependencies..."
