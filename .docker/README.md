@@ -42,6 +42,7 @@ It runs as `LOCAL_UID:LOCAL_GID`, so generated files belong to the host user.
 
 - From `php`, the local backend is `http://calcurates-angie`.
 - From the backend, this site is `http://woocommerce-angie`.
+- WordPress blocks requests to private addresses. `.docker/php/mu-plugins/allow-local-hosts.php` is mounted as `wp-content/mu-plugins/` and allows them when `WP_ENVIRONMENT_TYPE` is `local`.
 
 For the external Calcurates API, set its public URL in WooCommerce instead.
 
