@@ -35,6 +35,19 @@ docker compose exec php tail -f /var/www/html/wp-content/debug.log
 
 It runs as `LOCAL_UID:LOCAL_GID`, so generated files belong to the host user.
 
+## WordPress update & scheduled actions
+
+```bash
+docker compose pull --ignore-buildable
+docker compose up -d --build --remove-orphans --wait
+
+docker compose exec -T php wp core update
+docker compose exec -T php wp core update-db
+
+# local Docker: WP-Cron loopback doesn't work, run scheduled actions manually
+docker compose exec -T php wp action-scheduler run
+```
+
 ## Local integration
 
 `calcurates-dev` is shared with the Calcurates backend when it runs from
