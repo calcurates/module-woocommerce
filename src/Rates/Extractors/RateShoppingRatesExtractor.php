@@ -71,6 +71,6 @@ class RateShoppingRatesExtractor extends RatesExtractorAbstract
             }
         }
 
-        return $ready_rates;
+        return $this->separate_weekend_delivery_rates($ready_rates);
     }
 }
