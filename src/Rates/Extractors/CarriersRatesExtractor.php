@@ -66,6 +66,6 @@ class CarriersRatesExtractor extends RatesExtractorAbstract
             }
         }
 
-        return $this->separate_weekend_delivery_rates($ready_rates);
+        return $ready_rates;
     }
 }

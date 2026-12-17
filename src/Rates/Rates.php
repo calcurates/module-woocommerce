@@ -84,6 +84,7 @@ class Rates
         }
 
         $this->sort_rates();
+        $this->rates = (new RateVariantResolver())->resolve($this->rates);
     }
 
     /**
