@@ -91,6 +91,11 @@ abstract class RatesExtractorAbstract
         ];
     }
 
+    protected function resolve_rate_id($rateId, string $fallback): string
+    {
+        return \is_string($rateId) && '' !== $rateId ? $rateId : $fallback;
+    }
+
     /**
      * @param array{name: string, displayName?: string|null, additionalText?: string[]|null} $rate
      */

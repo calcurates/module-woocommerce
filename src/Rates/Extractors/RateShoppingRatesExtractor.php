@@ -58,7 +58,10 @@ class RateShoppingRatesExtractor extends RatesExtractorAbstract
 
                     $ready_rates[] = \array_merge([
                         'has_error' => !$rate['success'],
-                        'id' => $rate_shopping['id'].'_'.$carrier['id'].'_'.$services_ids,
+                        'id' => $this->resolve_rate_id(
+                            $rate['rateId'] ?? null,
+                            $rate_shopping['id'].'_'.$carrier['id'].'_'.$services_ids
+                        ),
                         'label' => $this->resolve_label($carrier).'. '.$services_names,
                         'message' => $rate['success'] ? $rate_shopping['message'].' '.$services_messages : $rate['message'],
                         'priority' => $rate_shopping['priority'],

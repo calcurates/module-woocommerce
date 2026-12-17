@@ -84,7 +84,51 @@ class Rates
         }
 
         $this->sort_rates();
-        $this->rates = (new RateVariantResolver())->resolve($this->rates);
+        $this->mark_weekend_labels();
+    }
+
+    private function mark_weekend_labels(): void
+    {
+        $label_counts = [];
+        foreach ($this->rates as $rate) {
+            $label = $rate['label'];
+            $label_counts[$label] = ($label_counts[$label] ?? 0) + 1;
+        }
+
+        foreach ($this->rates as &$rate) {
+            $label = $rate['label'];
+            if (($label_counts[$label] ?? 0) < 2) {
+                continue;
+            }
+
+            $day = $this->delivery_day_of_week($rate);
+            if (6 === $day) {
+                $rate['label'] = $label.' (Saturday)';
+            } elseif (7 === $day) {
+                $rate['label'] = $label.' (Sunday)';
+            }
+        }
+        unset($rate);
+    }
+
+    /**
+     * @param array<string, mixed> $rate
+     */
+    private function delivery_day_of_week(array $rate): ?int
+    {
+        $value = $rate['delivery_date_from'] ?? null;
+        if (!\is_string($value) || '' === $value) {
+            $value = $rate['delivery_date_to'] ?? null;
+        }
+        if (!\is_string($value) || '' === $value) {
+            return null;
+        }
+
+        try {
+            return (int) (new \DateTime($value))->format('N');
+        } catch (\Exception $exception) {
+            return null;
+        }
     }
 
     /**

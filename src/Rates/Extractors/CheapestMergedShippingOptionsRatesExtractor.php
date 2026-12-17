@@ -19,7 +19,7 @@ class CheapestMergedShippingOptionsRatesExtractor extends RatesExtractorAbstract
             if ($rate['success'] || $rate['message']) {
                 $ready_rates[] = \array_merge([
                     'has_error' => !$rate['success'],
-                    'id' => $rate['id'],
+                    'id' => $this->resolve_rate_id($rate['rateId'] ?? null, (string) $rate['id']),
                     'label' => $this->resolve_label($rate),
                     'message' => $rate['message'],
                     'priority' => null,

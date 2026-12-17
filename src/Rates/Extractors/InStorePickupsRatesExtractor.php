@@ -37,7 +37,10 @@ class InStorePickupsRatesExtractor extends RatesExtractorAbstract
                 if ($store['success'] || $store['message']) {
                     $ready_rates[] = \array_merge([
                         'has_error' => !$store['success'],
-                        'id' => $in_store_rate['id'].'_'.$store['id'],
+                        'id' => $this->resolve_rate_id(
+                            $store['rateId'] ?? null,
+                            $in_store_rate['id'].'_'.$store['id']
+                        ),
                         'label' => $this->resolve_label($store),
                         'message' => $store['message'],
                         'priority' => $in_store_rate['priority'],

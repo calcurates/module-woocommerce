@@ -54,7 +54,10 @@ class CarriersRatesExtractor extends RatesExtractorAbstract
 
                 $ready_rates[] = \array_merge([
                     'has_error' => !$rate['success'],
-                    'id' => $carrier['id'].'_'.$services_ids,
+                    'id' => $this->resolve_rate_id(
+                        $rate['rateId'] ?? null,
+                        $carrier['id'].'_'.$services_ids
+                    ),
                     'label' => $this->resolve_label($carrier).'. '.$services_names,
                     'message' => $rate['success'] ? $carrier['message'].' '.$services_messages : $rate['message'],
                     'priority' => $carrier['priority'],

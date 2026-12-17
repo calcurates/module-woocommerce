@@ -37,7 +37,10 @@ class TableRatesRatesExtractor extends RatesExtractorAbstract
                 if ($method['success'] || $method['message']) {
                     $ready_rates[] = \array_merge([
                         'has_error' => !$method['success'],
-                        'id' => $table_rate['id'].'_'.$method['id'],
+                        'id' => $this->resolve_rate_id(
+                            $method['rateId'] ?? null,
+                            $table_rate['id'].'_'.$method['id']
+                        ),
                         'label' => $this->resolve_label($method),
                         'message' => $method['message'],
                         'priority' => $table_rate['priority'],
