@@ -68,30 +68,30 @@ class RatesRequestBodyBuilder
             $this->wpml_store_language();
         }
 
-        $coupons = \WC()->cart->get_coupons();
-        $coupon = \reset($coupons);
+        try {
+            $coupons = \WC()->cart->get_coupons();
+            $coupon = \reset($coupons);
 
-        $shipToData = $this->prepare_ship_to_data();
+            $shipToData = $this->prepare_ship_to_data();
 
-        if (\is_checkout()) {
-            $estimate = false;
-        } else {
-            $estimate = !$this->is_calculate_tax_available($shipToData);
+            if (\is_checkout()) {
+                $estimate = false;
+            } else {
+                $estimate = !$this->is_calculate_tax_available($shipToData);
+            }
+
+            return [
+                'promoCode' => $coupon ? $coupon->get_code() : null, // FIXME: could be few coupons
+                'shipTo' => $shipToData,
+                'products' => $this->prepare_products_data(),
+                'customerGroup' => \is_user_logged_in() ? 'customer' : 'guest',
+                'estimate' => $estimate,
+            ];
+        } finally {
+            if ($is_wpml_available) {
+                $this->wpml_restore_language();
+            }
         }
-
-        $data = [
-            'promoCode' => $coupon ? $coupon->get_code() : null, // FIXME: could be few coupons
-            'shipTo' => $shipToData,
-            'products' => $this->prepare_products_data(),
-            'customerGroup' => \is_user_logged_in() ? 'customer' : 'guest',
-            'estimate' => $estimate,
-        ];
-
-        if ($is_wpml_available) {
-            $this->wpml_restore_language();
-        }
-
-        return $data;
     }
 
     /**
@@ -106,27 +106,27 @@ class RatesRequestBodyBuilder
             \parse_str(\rawurldecode($_POST['post_data']), $post_data);
 
             if (isset($post_data['ship_to_different_address']) && $post_data['ship_to_different_address']) {
-                $postcode = $post_data['shipping_postcode'] ?? $post_data['billing_postcode'];
-                $first_name = $post_data['shipping_first_name'] ?? $post_data['billing_first_name'];
-                $last_name = $post_data['shipping_last_name'] ?? $post_data['billing_last_name'];
-                $company = $post_data['shipping_company'] ?? $post_data['billing_company'];
-                $phone = $post_data['billing_phone']; // not exists in shipping_*
-                $state = $post_data['shipping_state'] ?? $post_data['billing_state'];
-                $city = $post_data['shipping_city'] ?? $post_data['billing_city'];
-                $addr_1 = $post_data['shipping_address_1'] ?? $post_data['billing_address_1'];
-                $addr_2 = $post_data['shipping_address_2'] ?? $post_data['billing_address_2'];
-                $country_code = $post_data['shipping_country'] ?? $post_data['billing_country'];
+                $postcode = $post_data['shipping_postcode'] ?? $post_data['billing_postcode'] ?? null;
+                $first_name = $post_data['shipping_first_name'] ?? $post_data['billing_first_name'] ?? null;
+                $last_name = $post_data['shipping_last_name'] ?? $post_data['billing_last_name'] ?? null;
+                $company = $post_data['shipping_company'] ?? $post_data['billing_company'] ?? null;
+                $phone = $post_data['billing_phone'] ?? null; // not exists in shipping_*
+                $state = $post_data['shipping_state'] ?? $post_data['billing_state'] ?? null;
+                $city = $post_data['shipping_city'] ?? $post_data['billing_city'] ?? null;
+                $addr_1 = $post_data['shipping_address_1'] ?? $post_data['billing_address_1'] ?? null;
+                $addr_2 = $post_data['shipping_address_2'] ?? $post_data['billing_address_2'] ?? null;
+                $country_code = $post_data['shipping_country'] ?? $post_data['billing_country'] ?? null;
             } else {
-                $postcode = $post_data['billing_postcode'];
-                $first_name = $post_data['billing_first_name'];
-                $last_name = $post_data['billing_last_name'];
-                $company = $post_data['billing_company'];
-                $phone = $post_data['billing_phone'];
-                $state = $post_data['billing_state'];
-                $city = $post_data['billing_city'];
-                $addr_1 = $post_data['billing_address_1'];
-                $addr_2 = $post_data['billing_address_2'];
-                $country_code = $post_data['billing_country'];
+                $postcode = $post_data['billing_postcode'] ?? null;
+                $first_name = $post_data['billing_first_name'] ?? null;
+                $last_name = $post_data['billing_last_name'] ?? null;
+                $company = $post_data['billing_company'] ?? null;
+                $phone = $post_data['billing_phone'] ?? null;
+                $state = $post_data['billing_state'] ?? null;
+                $city = $post_data['billing_city'] ?? null;
+                $addr_1 = $post_data['billing_address_1'] ?? null;
+                $addr_2 = $post_data['billing_address_2'] ?? null;
+                $country_code = $post_data['billing_country'] ?? null;
             }
         } else {
             $customer_session_data = \WC()->session->get('customer', []);
@@ -158,7 +158,7 @@ class RatesRequestBodyBuilder
             $contact_name = null;
         }
 
-        $shipping_method_options = \get_option('woocommerce_'.\WC_Calcurates_Shipping_Method::CODE.'_settings', true);
+        $shipping_method_options = \get_option('woocommerce_'.\WC_Calcurates_Shipping_Method::CODE.'_settings', []);
         if (!\is_array($shipping_method_options)) {
             $shipping_method_options = [];
         }
@@ -368,10 +368,19 @@ class RatesRequestBodyBuilder
      */
     private function wpml_store_language(): void
     {
-        $this->wpml_language = \apply_filters('wpml_current_language', null);
+        $this->wpml_language = $this->normalize_wpml_language(\apply_filters('wpml_current_language', null));
 
-        $default_lang = \apply_filters('wpml_default_language', null);
+        $default_lang = $this->normalize_wpml_language(\apply_filters('wpml_default_language', null));
         \do_action('wpml_switch_language', $default_lang);
+    }
+
+    /**
+     * WPML API emulators (e.g. Polylang) may return false when the language is not detected,
+     * null makes `wpml_switch_language` restore the original language.
+     */
+    private function normalize_wpml_language($language): ?string
+    {
+        return \is_string($language) && '' !== $language ? $language : null;
     }
 
     /**
@@ -395,13 +404,25 @@ class RatesRequestBodyBuilder
         if (!$shipToData['city']) {
             return false;
         }
-        if (!$shipToData['postalCode']) {
+        if (!$shipToData['addressLine1']) {
             return false;
         }
-        if (!$shipToData['addressLine1']) {
+        if (!$shipToData['postalCode'] && $this->is_shipping_postcode_required((string) $shipToData['country'])) {
             return false;
         }
 
         return true;
+    }
+
+    private function is_shipping_postcode_required(string $country_code): bool
+    {
+        $fields = \WC()->countries->get_address_fields($country_code, 'shipping_');
+        $field = $fields['shipping_postcode'] ?? null;
+
+        if (!\is_array($field) || !empty($field['hidden'])) {
+            return false;
+        }
+
+        return !empty($field['required']);
     }
 }

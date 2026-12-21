@@ -62,7 +62,7 @@ if (!\class_exists(WCBootstrap::class)) {
         public function calcurates_settings_page(array $links): array
         {
             $settings = [
-                'settings' => '<a href="'.\admin_url('admin.php?page=wc-settings&tab=shipping&section=calcurates').'">'.\__('Settings').'</a>',
+                'settings' => '<a href="'.\admin_url('admin.php?page=wc-settings&tab=shipping&section=calcurates').'">'.\__('Settings', WCCalcurates::get_plugin_text_domain()).'</a>',
             ];
 
             return \array_merge($links, $settings);
@@ -71,23 +71,51 @@ if (!\class_exists(WCBootstrap::class)) {
         public function filter_wc_order_item_display_meta_key($display_key, $meta, $item)
         {
             if ('delivery_date_from' === $meta->key && \is_admin()) {
-                $display_key = \__('Delivery date from', 'woocommerce');
+                $display_key = \__('Delivery date from', WCCalcurates::get_plugin_text_domain());
             }
 
             if ('delivery_date_to' === $meta->key && \is_admin()) {
-                $display_key = \__('Delivery date to', 'woocommerce');
+                $display_key = \__('Delivery date to', WCCalcurates::get_plugin_text_domain());
             }
 
             if ('tax' === $meta->key && \is_admin()) {
-                $display_key = \__('Tax', 'woocommerce');
+                $display_key = \__('Tax', WCCalcurates::get_plugin_text_domain());
+            }
+
+            if ('insurance_amount' === $meta->key && \is_admin()) {
+                $display_key = \__('Insurance amount', WCCalcurates::get_plugin_text_domain());
+            }
+
+            if ('final_rate' === $meta->key && \is_admin()) {
+                $display_key = \__('Final rate', WCCalcurates::get_plugin_text_domain());
+            }
+
+            if ('base_rate' === $meta->key && \is_admin()) {
+                $display_key = \__('Base rate', WCCalcurates::get_plugin_text_domain());
+            }
+
+            if ('surcharge' === $meta->key && \is_admin()) {
+                $display_key = \__('Surcharge', WCCalcurates::get_plugin_text_domain());
+            }
+
+            if ('discount' === $meta->key && \is_admin()) {
+                $display_key = \__('Discount', WCCalcurates::get_plugin_text_domain());
+            }
+
+            if (\is_admin() && 0 === \strpos($meta->key, 'surcharge_rule')) {
+                $display_key = \__('Surcharge rule', WCCalcurates::get_plugin_text_domain()).' '.\substr($meta->key, \strlen('surcharge_rule'));
+            }
+
+            if (\is_admin() && 0 === \strpos($meta->key, 'discount_rule')) {
+                $display_key = \__('Discount rule', WCCalcurates::get_plugin_text_domain()).' '.\substr($meta->key, \strlen('discount_rule'));
             }
 
             if ('selected_delivery_date' === $meta->key && \is_admin()) {
-                $display_key = \__('Selected delivery date', 'woocommerce');
+                $display_key = \__('Selected delivery date', WCCalcurates::get_plugin_text_domain());
             }
 
             if ('selected_delivery_time_from' === $meta->key && \is_admin()) {
-                $display_key = \__('Selected delivery time', 'woocommerce');
+                $display_key = \__('Selected delivery time', WCCalcurates::get_plugin_text_domain());
             }
 
             return $display_key;
@@ -167,7 +195,7 @@ if (!\class_exists(WCBootstrap::class)) {
                 $time_slots = $this->get_time_slots_text($delivery_date, $delivery_time_from, $delivery_time_to);
                 if ($time_slots) {
                     $total_rows['time_slots'] = [
-                        'label' => \__('Delivery date:', 'woocommerce'),
+                        'label' => \__('Delivery date:', WCCalcurates::get_plugin_text_domain()),
                         'value' => \htmlspecialchars($time_slots, \ENT_NOQUOTES),
                     ];
                 }
@@ -180,7 +208,7 @@ if (!\class_exists(WCBootstrap::class)) {
 
                 if ($estimated_delivery_date) {
                     $total_rows['estimated_delivery_date'] = [
-                        'label' => \__('Estimated delivery date:', 'woocommerce'),
+                        'label' => \__('Estimated delivery date:', WCCalcurates::get_plugin_text_domain()),
                         'value' => \htmlspecialchars($estimated_delivery_date, \ENT_NOQUOTES),
                     ];
                 }
@@ -195,15 +223,23 @@ if (!\class_exists(WCBootstrap::class)) {
         // For new orders via checkout
         public function action_checkout_create_order_shipping_item($item, $package_key, $package, $order): void
         {
-            if (isset($_POST[self::$delivery_date_meta_name]) && $_POST[self::$delivery_date_meta_name]) {
-                $item->update_meta_data(self::$delivery_date_meta_name, $_POST[self::$delivery_date_meta_name]);
+            $delivery_date = \wp_unslash($_POST[self::$delivery_date_meta_name] ?? '');
+
+            if (\is_string($delivery_date) && false !== \strtotime($delivery_date)) {
+                $item->update_meta_data(self::$delivery_date_meta_name, \sanitize_text_field($delivery_date));
             }
 
-            if (isset($_POST[self::$delivery_time_meta_name]) && $_POST[self::$delivery_time_meta_name]) {
-                $data = \json_decode(\stripslashes($_POST[self::$delivery_time_meta_name]), true);
+            $delivery_time = \wp_unslash($_POST[self::$delivery_time_meta_name] ?? '');
+            $data = \is_string($delivery_time) ? \json_decode($delivery_time, true) : null;
 
-                $item->update_meta_data(self::$delivery_time_meta_name.'_from', $data['from']);
-                $item->update_meta_data(self::$delivery_time_meta_name.'_to', $data['to']);
+            if (
+                \is_array($data)
+                && isset($data['from'], $data['to'])
+                && \is_string($data['from']) && false !== \strtotime($data['from'])
+                && \is_string($data['to']) && false !== \strtotime($data['to'])
+            ) {
+                $item->update_meta_data(self::$delivery_time_meta_name.'_from', \sanitize_text_field($data['from']));
+                $item->update_meta_data(self::$delivery_time_meta_name.'_to', \sanitize_text_field($data['to']));
             }
         }
 
@@ -428,7 +464,8 @@ if (!\class_exists(WCBootstrap::class)) {
                 '' => 'Please select',
             ];
 
-            $terms = \get_terms(OriginsTaxonomy::TAXONOMY_SLUG, [
+            $terms = \get_terms([
+                'taxonomy' => OriginsTaxonomy::TAXONOMY_SLUG,
                 'hide_empty' => false,
                 'fields' => 'id=>name',
             ]);
@@ -477,26 +514,18 @@ if (!\class_exists(WCBootstrap::class)) {
          */
         public function validate_selected_rate(array $data, \WP_Error $errors): void
         {
-            $chosen_shipping_methods = \WC()->session->get('chosen_shipping_methods', []);
+            foreach ((array) \WC()->session->get('chosen_shipping_methods', []) as $package_key => $chosen_method) {
+                if (!\is_string($chosen_method)) {
+                    continue;
+                }
 
-            if (!$chosen_shipping_methods || !\is_array($chosen_shipping_methods)) {
-                return;
-            }
+                $package = \WC()->session->get('shipping_for_package_'.$package_key, []);
+                $shipping_rate = $package['rates'][$chosen_method] ?? null;
 
-            foreach ($chosen_shipping_methods as $chosen_method) {
-                // The array of shipping methods enabled for the current shipping zone:
-                $shipping_methods = \WC()->session->get('shipping_for_package_0', [])['rates'];
+                if ($shipping_rate && !empty($shipping_rate->get_meta_data()['has_error'])) {
+                    $errors->add('validation', \__('Chosen Shipping method is not available.', WCCalcurates::get_plugin_text_domain()));
 
-                foreach ($shipping_methods as $shipping_rate) {
-                    if ($shipping_rate->get_id() === $chosen_method) {
-                        $meta = $shipping_rate->get_meta_data();
-
-                        if ($meta['has_error'] ?? false) {
-                            $errors->add('validation', \__('Chosen Shipping method is not available.'));
-
-                            return;
-                        }
-                    }
+                    return;
                 }
             }
         }
@@ -506,35 +535,40 @@ if (!\class_exists(WCBootstrap::class)) {
          */
         public function filter_woocommerce_cart_shipping_method_full_label(string $label, \WC_Shipping_Rate $rate): string
         {
-            if (!\str_contains($rate->get_id(), \WC_Calcurates_Shipping_Method::CODE.':')) {
+            if (false === \strpos($rate->get_id(), \WC_Calcurates_Shipping_Method::CODE.':')) {
                 return $label;
             }
 
-            $shipping_method_options = \get_option('woocommerce_'.\WC_Calcurates_Shipping_Method::CODE.'_settings', true);
+            $shipping_method_options = \get_option('woocommerce_'.\WC_Calcurates_Shipping_Method::CODE.'_settings', []);
+
+            if (!\is_array($shipping_method_options)) {
+                $shipping_method_options = [];
+            }
+
             $meta = $rate->get_meta_data();
 
             // rate image
             $image = '';
-            if ($meta['rate_image']) {
+            if (!empty($meta['rate_image'])) {
                 $image = '<img src="'.\htmlspecialchars($meta['rate_image']).'" class="calcurates-checkout__shipping-rate-image" />';
             }
 
             // info message
             $info_message = '';
-            if ('description' === $shipping_method_options['info_messages_display_settings'] && $meta['message']) {
+            if ('description' === ($shipping_method_options['info_messages_display_settings'] ?? '') && !empty($meta['message'])) {
                 $info_message = '<div class="calcurates-checkout__shipping-rate-message">'.\htmlspecialchars($meta['message'], \ENT_NOQUOTES).'</div>';
             }
 
             // delivery dates
             $delivery_dates = '';
-            if ('description' === $shipping_method_options['delivery_dates_display_mode'] && ($meta['delivery_date_from'] || $meta['delivery_date_to'])) {
-                if ($meta['time_slots']) {
+            if ('description' === ($shipping_method_options['delivery_dates_display_mode'] ?? '') && (!empty($meta['delivery_date_from']) || !empty($meta['delivery_date_to']))) {
+                if (!empty($meta['time_slots'])) {
                     $date_text = '<div class="calcurates-checkout__shipping-rate-date-select-label">Delivery date
                     <input id="'.\htmlspecialchars($this->rate_id_to_css_id($rate->get_id())).'" class="calcurates-checkout__shipping-rate-date-select" placeholder="Select delivery date" data-delivery-date-from="'.\htmlspecialchars($meta['delivery_date_from'] ?? '').'" data-delivery-date-to="'.\htmlspecialchars($meta['delivery_date_to'] ?? '').'" data-time-slot-date-required="'.\htmlspecialchars($meta['time_slot_date_required'] ?? '0').'" data-time-slot-time-required="'.\htmlspecialchars($meta['time_slot_time_required'] ?? '0').'" data-time-slots="'.\htmlspecialchars(\json_encode($meta['time_slots'], \JSON_UNESCAPED_SLASHES)).'" type="text" readonly="readonly"/>
                     <input class="calcurates-checkout__shipping-rate-date-original" name="'.\htmlspecialchars(self::$delivery_date_meta_name).'" type="text" hidden="hidden"/>
                     </div>';
                 } else {
-                    if ('quantity' === $shipping_method_options['delivery_dates_display_format']) {
+                    if ('quantity' === ($shipping_method_options['delivery_dates_display_format'] ?? '')) {
                         $date_text = \htmlspecialchars($this->get_estimated_delivery_days_text($meta['delivery_date_from'], $meta['delivery_date_to']), \ENT_NOQUOTES);
                     } else {
                         $date_text = \htmlspecialchars($this->get_estimated_delivery_dates_text($meta['delivery_date_from'], $meta['delivery_date_to']), \ENT_NOQUOTES);
@@ -544,7 +578,7 @@ if (!\class_exists(WCBootstrap::class)) {
                 $delivery_dates = '<div class="calcurates-checkout__shipping-rate-dates">'.$date_text.'</div>';
             }
 
-            return $image.'<span class="calcurates-checkout__shipping-rate-text'.($meta['has_error'] ? ' calcurates-checkout__shipping-rate-text_has-error' : '').'">'.$label.' '.$info_message.' '.$delivery_dates.'</span>';
+            return $image.'<span class="calcurates-checkout__shipping-rate-text'.(!empty($meta['has_error']) ? ' calcurates-checkout__shipping-rate-text_has-error' : '').'">'.$label.' '.$info_message.' '.$delivery_dates.'</span>';
         }
 
         private function difference_in_days_from_today(\DateTime $date): string

@@ -10,6 +10,9 @@ return (new PhpCsFixer\Config())
         '@PHP74Migration:risky' => true,
         '@PHP74Migration' => true,
 
+        // Keep PHP 7.4 compatibility: do not rewrite strpos() to str_starts_with()/str_contains().
+        'modernize_strpos' => false,
+
         'combine_consecutive_issets' => true,
         'combine_consecutive_unsets' => true,
         'compact_nullable_typehint' => true,

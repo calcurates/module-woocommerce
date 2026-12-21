@@ -1,5 +1,5 @@
 {
-    "name": "calcurates/module-woocomerce",
+    "name": "calcurates/module-woocommerce",
     "description": "Calcurates Integration for WooCommerce",
     "keywords": ["shipping", "rates", "ecommerce", "e-commerce", "sales"],
     "license": [
@@ -16,9 +16,8 @@
         }
     ],
     "type": "wordpress-plugin",
-    "version": "1.6.21",
+    "version": "1.6.22",
     "config": {
-        "vendor-dir": "lib",
         "optimize-autoloader": true,
         "platform": {
             "php": "7.4.33"

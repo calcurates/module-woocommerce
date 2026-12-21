@@ -21,6 +21,7 @@ class Rates
      *     label: string,
      *     cost: float|int,
      *     tax: float|int|null,
+     *     insurance_amount: float|int|null,
      *     message: string|null,
      *     delivery_date_from: string|null,
      *     delivery_date_to: string|null,
@@ -33,6 +34,12 @@ class Rates
      *     days_in_transit_to: int|null,
      *     packages: string[],
      *     custom_number: float|null,
+     *     final_rate: float|int|null,
+     *     base_rate: float|int|null,
+     *     surcharge: float|int|null,
+     *     discount: float|int|null,
+     *     surcharge_rules: array<int|string, float|int>,
+     *     discount_rules: array<int|string, float|int>,
      * }[]
      */
     private array $rates = [];
@@ -55,7 +62,7 @@ class Rates
     private function extract_rates(): void
     {
         $rates_extractor_factory = new RatesExtractorFactory();
-        foreach ($this->response['shippingOptions'] as $shipping_option_name => $shipping_option_data) {
+        foreach ($this->response['shippingOptions'] ?? [] as $shipping_option_name => $shipping_option_data) {
             try {
                 $rate = $rates_extractor_factory->create($shipping_option_name);
             } catch (\Exception $e) {
@@ -77,6 +84,51 @@ class Rates
         }
 
         $this->sort_rates();
+        $this->mark_weekend_labels();
+    }
+
+    private function mark_weekend_labels(): void
+    {
+        $label_counts = [];
+        foreach ($this->rates as $rate) {
+            $label = $rate['label'];
+            $label_counts[$label] = ($label_counts[$label] ?? 0) + 1;
+        }
+
+        foreach ($this->rates as &$rate) {
+            $label = $rate['label'];
+            if (($label_counts[$label] ?? 0) < 2) {
+                continue;
+            }
+
+            $day = $this->delivery_day_of_week($rate);
+            if (6 === $day) {
+                $rate['label'] = $label.' (Saturday)';
+            } elseif (7 === $day) {
+                $rate['label'] = $label.' (Sunday)';
+            }
+        }
+        unset($rate);
+    }
+
+    /**
+     * @param array<string, mixed> $rate
+     */
+    private function delivery_day_of_week(array $rate): ?int
+    {
+        $value = $rate['delivery_date_from'] ?? null;
+        if (!\is_string($value) || '' === $value) {
+            $value = $rate['delivery_date_to'] ?? null;
+        }
+        if (!\is_string($value) || '' === $value) {
+            return null;
+        }
+
+        try {
+            return (int) (new \DateTime($value))->format('N');
+        } catch (\Exception $exception) {
+            return null;
+        }
     }
 
     /**
@@ -123,23 +175,36 @@ class Rates
         $rates = [];
 
         foreach ($this->rates as $rate) {
+            $meta_data = [
+                'message' => $this->prepare_message($rates_request_body, $rate),
+                'delivery_date_from' => $this->prepare_date($rate['delivery_date_from']),
+                'delivery_date_to' => $this->prepare_date($rate['delivery_date_to']),
+                'tax' => $rate['tax'],
+                'insurance_amount' => $rate['insurance_amount'],
+                'currency' => $rate['currency'],
+                'has_error' => $rate['has_error'],
+                'rate_image' => $rate['rate_image'],
+                'time_slot_date_required' => isset($this->response['metadata']['deliveryDates']['timeSlotDateRequired']) && $this->response['metadata']['deliveryDates']['timeSlotDateRequired'] ? '1' : '0',
+                'time_slot_time_required' => isset($this->response['metadata']['deliveryDates']['timeSlotTimeRequired']) && $this->response['metadata']['deliveryDates']['timeSlotTimeRequired'] ? '1' : '0',
+                'time_slots' => $rate['time_slots'],
+                'final_rate' => $rate['final_rate'],
+                'base_rate' => $rate['base_rate'],
+                'surcharge' => $rate['surcharge'],
+                'discount' => $rate['discount'],
+            ];
+            foreach ($rate['surcharge_rules'] as $rule_id => $amount) {
+                $meta_data['surcharge_rule'.$rule_id] = $amount;
+            }
+            foreach ($rate['discount_rules'] as $rule_id => $amount) {
+                $meta_data['discount_rule'.$rule_id] = $amount;
+            }
+
             $rates[] = [
                 'id' => 'calcurates:'.$rate['id'],
                 'label' => $rate['label'],
                 'cost' => $rate['cost'],
                 'package' => $this->package,
-                'meta_data' => [
-                    'message' => $this->prepare_message($rates_request_body, $rate),
-                    'delivery_date_from' => $this->prepare_date($rate['delivery_date_from']),
-                    'delivery_date_to' => $this->prepare_date($rate['delivery_date_to']),
-                    'tax' => $rate['tax'],
-                    'currency' => $rate['currency'],
-                    'has_error' => $rate['has_error'],
-                    'rate_image' => $rate['rate_image'],
-                    'time_slot_date_required' => isset($this->response['metadata']['deliveryDates']['timeSlotDateRequired']) && $this->response['metadata']['deliveryDates']['timeSlotDateRequired'] ? '1' : '0',
-                    'time_slot_time_required' => isset($this->response['metadata']['deliveryDates']['timeSlotTimeRequired']) && $this->response['metadata']['deliveryDates']['timeSlotTimeRequired'] ? '1' : '0',
-                    'time_slots' => $rate['time_slots'],
-                ],
+                'meta_data' => $meta_data,
                 'priority' => $rate['priority'],
             ];
         }
@@ -217,14 +282,62 @@ class Rates
             $delivery_from = $this->prepare_date($rate['delivery_date_from'], $date_format);
             $delivery_to = $this->prepare_date($rate['delivery_date_to'], $date_format);
 
-            $message = \str_replace(
-                ['{tax_amount}', '{min_transit_days}', '{max_transit_days}', '{packages}', '{custom_number}', '{cart_weight}', '{delivery_from}', '{delivery_to}'],
-                [$tax_amount, $rate['days_in_transit_from'], $rate['days_in_transit_to'], $this->get_packages_string($rate), $rate['custom_number'], $cart_weight, $delivery_from, $delivery_to],
-                $message
-            );
+            $search = [
+                '{tax_amount}',
+                '{insurance_amount}',
+                '{min_transit_days}',
+                '{max_transit_days}',
+                '{packages}',
+                '{custom_number}',
+                '{cart_weight}',
+                '{delivery_from}',
+                '{delivery_to}',
+                '{final_rate}',
+                '{base_rate}',
+                '{surcharge}',
+                '{discount}',
+            ];
+            $replace = [
+                $tax_amount,
+                $this->format_amount($rate['insurance_amount'], $rate['currency']),
+                $rate['days_in_transit_from'],
+                $rate['days_in_transit_to'],
+                $this->get_packages_string($rate),
+                $rate['custom_number'],
+                $cart_weight,
+                $delivery_from,
+                $delivery_to,
+                $this->format_amount($rate['final_rate'], $rate['currency']),
+                $this->format_amount($rate['base_rate'], $rate['currency']),
+                $this->format_amount($rate['surcharge'], $rate['currency']),
+                $this->format_amount($rate['discount'], $rate['currency']),
+            ];
+
+            foreach ($rate['surcharge_rules'] as $rule_id => $amount) {
+                $search[] = '{surcharge_rule'.$rule_id.'}';
+                $replace[] = $this->format_amount($amount, $rate['currency']);
+            }
+            foreach ($rate['discount_rules'] as $rule_id => $amount) {
+                $search[] = '{discount_rule'.$rule_id.'}';
+                $replace[] = $this->format_amount($amount, $rate['currency']);
+            }
+
+            $message = \str_replace($search, $replace, $message);
         }
 
         return $message;
+    }
+
+    /**
+     * @param float|int|null $amount
+     */
+    private function format_amount($amount, string $currency): string
+    {
+        if (null === $amount) {
+            return '';
+        }
+
+        return (string) $amount.' '.$currency;
     }
 
     private function get_packages_string(array $rate): string
