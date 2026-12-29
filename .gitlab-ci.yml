@@ -4,9 +4,45 @@ before_script:
     - apk add openssh-client
 
 stages:
+    - agent_code_review
     - lint
     - deploy
     - build
+
+ai_code_review:
+    stage: agent_code_review
+    tags:
+        - calcurates
+    image: php:8.5-cli
+    before_script: []
+    rules:
+        -   if: $CI_MERGE_REQUEST_DRAFT == "true"
+            when: never
+        -   if: $CI_MERGE_REQUEST_TITLE =~ /\[skip review\]|\[review skip\]/i
+            when: never
+        -   if: $CI_COMMIT_MESSAGE =~ /\[skip review\]|\[review skip\]/i
+            when: never
+        -   if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev"
+    timeout: 50m
+    resource_group: ai-review-$CI_MERGE_REQUEST_IID
+    interruptible: true
+    variables:
+        GIT_DEPTH: "0"
+    cache:
+        key:
+            files:
+                - composer.lock
+        paths:
+            - vendor/
+            - .cache/composer
+    script:
+        - bash "$AI_REVIEW_RUNNER"
+    artifacts:
+        when: always
+        paths:
+            - ai-review.md
+        expire_in: 1 week
+    allow_failure: true
 
 lint:
     tags:
